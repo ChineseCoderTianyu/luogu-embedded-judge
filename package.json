@@ -4,7 +4,7 @@
   "description": "View Luogu problems and run sample tests in VS Code. / 在 VS Code 中查看洛谷题目并运行样例。",
   "version": "1.0.4",
   "preview": false,
-  "publisher": "ChineseCoderTianyu",
+  "publisher": "CuberTianyu",
   "license": "SEE LICENSE IN LICENSE",
   "repository": {
     "type": "git",
