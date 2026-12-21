@@ -4,6 +4,7 @@ on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
 
 jobs:
   publish:
@@ -16,7 +17,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22'
 
       - name: Install dependencies
         run: npm ci
@@ -24,8 +25,5 @@ jobs:
       - name: Compile
         run: npm run compile
 
-      - name: Install vsce
-        run: npm install -g @vscode/vsce
-
       - name: Publish
-        run: vsce publish --oidc
+        run: npx --yes @vscode/vsce@4.1.1 publish --oidc
