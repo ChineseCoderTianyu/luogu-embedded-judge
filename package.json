@@ -4,13 +4,21 @@
   "description": "View Luogu problems and run sample tests in VS Code. / 在 VS Code 中查看洛谷题目并运行样例。",
   "version": "1.0.4",
   "preview": false,
-  "publisher": "local",
+  "publisher": "ChineseCoderTianyu",
+  "license": "SEE LICENSE IN LICENSE",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ChineseCoderTianyu/luogu-embedded-judge.git"
+  },
+  "homepage": "https://github.com/ChineseCoderTianyu/luogu-embedded-judge#readme",
+  "bugs": {
+    "url": "https://github.com/ChineseCoderTianyu/luogu-embedded-judge/issues"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
-  "categories": [
-    "Other"
-  ],
+  "categories": ["Programming Languages", "Education", "Other"],
+  "keywords": ["luogu", "洛谷", "oi", "competitive-programming", "judge", "cpp"],
   "main": "./out/extension.js",
   "contributes": {
     "menus": {

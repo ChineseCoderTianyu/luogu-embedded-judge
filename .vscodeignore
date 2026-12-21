@@ -9,3 +9,5 @@ test/**
 legacy/**
 *.vsix
 *.docx
+.github/
+.gitignore
