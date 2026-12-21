@@ -1,0 +1,146 @@
+{
+  "name": "luogu-embedded-judge",
+  "displayName": "Luogu Embedded Judge / 洛谷嵌入评测",
+  "description": "View Luogu problems and run sample tests in VS Code. / 在 VS Code 中查看洛谷题目并运行样例。",
+  "version": "1.0.4",
+  "preview": false,
+  "publisher": "local",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "menus": {
+      "editor/title": [
+        {
+          "command": "luogu.openProblem",
+          "when": "resourcePath =~ /[\\\\/]Luogu[\\\\/](P[\\\\/]P[0-9]+|B[\\\\/]B[0-9]+|U[\\\\/]U[0-9]+|T[\\\\/]T[0-9]+)\\.cpp$/",
+          "group": "navigation"
+        },
+        {
+          "command": "luogu.openProblem",
+          "when": "editorLangId == cpp && config.luogu.file_structure == custom",
+          "group": "navigation"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "luogu.openProblem",
+        "title": "洛谷：打开嵌入题面 / Luogu: Open Embedded Problem",
+        "icon": {
+          "light": "./media/a.ico",
+          "dark": "./media/a.ico"
+        }
+      },
+      {
+        "command": "luogu.openInBrowser",
+        "title": "洛谷：在浏览器打开题目 / Luogu: Open Problem in Browser"
+      },
+      {
+        "command": "luogu.submit",
+        "title": "洛谷：复制代码并打开提交页 / Luogu: Copy Code and Open Submit Page"
+      },
+      {
+        "command": "luogu.runSamples",
+        "title": "洛谷：运行样例评测 / Luogu: Run Sample Tests"
+      }
+    ],
+    "configuration": {
+      "title": "洛谷嵌入评测 / Luogu Embedded Judge",
+      "properties": {
+        "luogu.file_structure": {
+          "type": "string",
+          "enum": [
+            "default",
+            "custom"
+          ],
+          "enumDescriptions": [
+            "使用 Luogu/{P,B,U,T}/{题号}.cpp。 / Use Luogu/{P,B,U,T}/{problem-id}.cpp.",
+            "使用下方自定义的四种题目文件夹及 C++ 文件名结构。 / Use the custom folders and C++ filename pattern below."
+          ],
+          "default": "default",
+          "order": 1,
+          "description": "题目源文件结构。选择 custom 后配置下方文件夹和文件名结构。 / Source layout. Choose custom to configure the folders and filename pattern below."
+        },
+        "luogu.file_structure_p_folder": {
+          "type": "string",
+          "default": "Luogu/P",
+          "scope": "window",
+          "order": 2,
+          "description": "P 题目文件夹。相对路径基于工作区解析，也可以使用绝对路径。 / Folder for P problems. Relative paths resolve from the workspace; absolute paths are also accepted."
+        },
+        "luogu.file_structure_b_folder": {
+          "type": "string",
+          "default": "Luogu/B",
+          "scope": "window",
+          "order": 3,
+          "description": "B 题目文件夹。相对路径基于工作区解析，也可以使用绝对路径。 / Folder for B problems. Relative paths resolve from the workspace; absolute paths are also accepted."
+        },
+        "luogu.file_structure_u_folder": {
+          "type": "string",
+          "default": "Luogu/U",
+          "scope": "window",
+          "order": 4,
+          "description": "U 题目文件夹。相对路径基于工作区解析，也可以使用绝对路径。 / Folder for U problems. Relative paths resolve from the workspace; absolute paths are also accepted."
+        },
+        "luogu.file_structure_t_folder": {
+          "type": "string",
+          "default": "Luogu/T",
+          "scope": "window",
+          "order": 5,
+          "description": "T 题目文件夹。相对路径基于工作区解析，也可以使用绝对路径。 / Folder for T problems. Relative paths resolve from the workspace; absolute paths are also accepted."
+        },
+        "luogu.file_structure_file_name": {
+          "type": "string",
+          "default": "%index%.cpp",
+          "scope": "window",
+          "order": 6,
+          "description": "C++ 文件名结构（仅支持 .cpp），相对于题目文件夹；必须包含 %index% 或 %idx_num%。%index%=完整题号，%idx_num%=数字，%idx_letter%=开头字母，**sth**=任意文字，%%=百分号，**=星号。例如：**sth**_%idx_num%.cpp。 / C++ filename pattern (.cpp only), relative to the problem folder; must include %index% or %idx_num%. %index%=full ID, %idx_num%=digits, %idx_letter%=leading letter, **sth**=arbitrary text, %%=percent, **=asterisk. Example: **sth**_%idx_num%.cpp."
+        },
+        "luogu.compilerPath": {
+          "type": "string",
+          "default": "",
+          "order": 8,
+          "description": "编译器路径覆盖项，留空则从 tasks.json 或 c_cpp_properties.json 选择。 / Optional compiler override; leave empty to use tasks.json or c_cpp_properties.json."
+        },
+        "luogu.compileTimeout": {
+          "type": "number",
+          "default": 30000,
+          "minimum": 1000,
+          "order": 9,
+          "description": "编译超时时间（毫秒）。 / Compile timeout in milliseconds."
+        },
+        "luogu.runTimeMultiplier": {
+          "type": "number",
+          "default": 2,
+          "minimum": 0.1,
+          "maximum": 10,
+          "multipleOf": 0.1,
+          "order": 7,
+          "description": "样例运行时限 = 此倍率 × 题目官方时限。 / Sample run timeout = this multiplier × the official problem time limit."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./ && node ./build-webview.cjs",
+    "check": "tsc --noEmit -p ./",
+    "test": "npm run compile && node --test"
+  },
+  "dependencies": {
+    "katex": "^0.19.1",
+    "markdown-it": "^14.1.0",
+    "markdown-it-texmath": "^1.0.0"
+  },
+  "devDependencies": {
+    "@types/markdown-it": "^14.1.2",
+    "@types/node": "^20.14.10",
+    "@types/vscode": "^1.90.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.5.4"
+  }
+}

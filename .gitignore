@@ -1,0 +1,14 @@
+# 依赖
+node_modules/
+
+# 编译产物
+out/
+
+# 打包产物
+*.vsix
+legacy/*.zip
+legacy/*.vsix
+
+# 系统/编辑器杂项
+.DS_Store
+Thumbs.db
