@@ -5,9 +5,9 @@ import { getDifficultyName } from './difficulty';
 
 type Locale = 'zh-CN' | 'en';
 type Sample = { input: string; output: string };
+type ProblemStatement = { name: string; content: Record<string, string> };
 type Problem = {
 	pid: string;
-	name: string;
 	difficulty: number;
 	timeLimitMs: number[];
 	memoryLimitKb: number[];
@@ -15,7 +15,9 @@ type Problem = {
 	totalSubmit: number;
 	totalAccepted: number;
 	provider: string;
-	content: Record<string, string>;
+	locales: string[];
+	originalLocale: string;
+	statements: Record<string, ProblemStatement>;
 	samples: Sample[];
 	tags: Array<{ id: number; name: string; type: number }>;
 	tagMetadataComplete: boolean;
@@ -30,7 +32,7 @@ type TestResult = {
 	error: string;
 };
 type Message =
-	| { type: 'problem'; problem: Problem; locale: Locale }
+	| { type: 'problem'; problem: Problem; locale: string }
 	| { type: 'results'; results: TestResult[] }
 	| { type: 'error'; message: string };
 type VsCodeApi = { postMessage(message: unknown): void };
@@ -47,7 +49,7 @@ const labels = {
 		copyInput: '复制输入', copyOutput: '复制输出', runSample: '运行该样例',
 		input: '输入', output: '输出', expected: '预期输出', noSamples: '题目暂未提供公开样例。', error: '错误', runError: '运行错误',
 		open: '在浏览器打开', submit: '提交（复制代码）', run: '运行样例',
-		language: '题面语言', empty: '（空）'
+		language: '语言', empty: '（空）'
 	},
 	en: {
 		difficulty: 'Difficulty', timeLimit: 'Time limit', memoryLimit: 'Memory limit', history: 'Best score', submits: 'Submissions', accepted: 'Accepted', source: 'Source',
@@ -57,7 +59,7 @@ const labels = {
 		copyInput: 'Copy input', copyOutput: 'Copy output', runSample: 'Run this sample',
 		input: 'Input', output: 'Output', expected: 'Expected output', noSamples: 'No public samples are available.', error: 'Error', runError: 'Run error',
 		open: 'Open in Browser', submit: 'Submit (Copy Code)', run: 'Run Samples',
-		language: 'Statement language', empty: '(empty)'
+		language: 'Language', empty: '(empty)'
 	}
 } satisfies Record<Locale, Record<string, string>>;
 const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true })
@@ -67,7 +69,25 @@ const markdown = new MarkdownIt({ html: false, linkify: true, breaks: true })
 		katexOptions: { throwOnError: false, strict: 'ignore' }
 	});
 
+const localeNames: Record<string, string> = {
+	'zh-CN': '简体中文',
+	'zh-Hant': '繁體中文',
+	en: 'English',
+	ja: '日本語'
+};
 let locale: Locale = 'zh-CN';
+let activeLocale = 'zh-CN';
+let currentProblem: Problem | undefined;
+
+function chromeLocale(localeCode: string): Locale {
+	return localeCode.toLowerCase().startsWith('zh') ? 'zh-CN' : 'en';
+}
+
+function localeOptionLabel(localeCode: string, originalLocale: string): string {
+	const name = localeNames[localeCode] ?? localeCode;
+	return localeCode === originalLocale ? `${name}（原文）` : name;
+}
+
 function updateChromeLabels(): void {
 	const text = labels[locale];
 	document.getElementById('open')!.textContent = text.open;
@@ -111,6 +131,11 @@ function formatMemoryLimit(kilobytes: number): string {
 
 byId('locale').addEventListener('change', event => {
 	const selectedLocale = (event.currentTarget as HTMLSelectElement).value;
+	if (!currentProblem || !currentProblem.locales.includes(selectedLocale)) {
+		(byId('locale') as HTMLSelectElement).value = activeLocale;
+		return;
+	}
+	renderProblem(currentProblem, selectedLocale);
 	vscode.postMessage({ type: 'setLocale', locale: selectedLocale });
 });
 byId('open').addEventListener('click', () => vscode.postMessage({ type: 'openBrowser' }));
@@ -136,12 +161,30 @@ function renderMarkdown(target: HTMLElement, source: string): void {
 	});
 }
 
-function renderProblem(problem: Problem, language: Locale): void {
-	locale = language;
+function renderProblem(problem: Problem, requestedLocale: string): void {
+	currentProblem = problem;
+	const statementLocale = problem.locales.includes(requestedLocale)
+		? requestedLocale
+		: problem.locales.includes(problem.originalLocale)
+			? problem.originalLocale
+			: problem.locales[0] ?? problem.originalLocale;
+	activeLocale = statementLocale;
+	locale = chromeLocale(statementLocale);
+	const localizedStatement = problem.statements[statementLocale]
+		?? Object.values(problem.statements)[0]
+		?? { name: problem.pid, content: {} };
 	const text = labels[locale];
 	updateChromeLabels();
-	(byId('locale') as HTMLSelectElement).value = locale;
-	byId('title').textContent = `${problem.pid} ${problem.name}`;
+	const localeSelect = byId('locale') as HTMLSelectElement;
+	localeSelect.replaceChildren(...problem.locales.map(code => {
+		const option = document.createElement('option');
+		option.value = code;
+		option.textContent = localeOptionLabel(code, problem.originalLocale);
+		option.selected = code === statementLocale;
+		return option;
+	}));
+	localeSelect.value = statementLocale;
+	byId('title').textContent = `${problem.pid} ${localizedStatement.name}`;
 	byId('samplesTitle').textContent = text.samples;
 	const stats: Array<[string, string]> = [
 		[text.difficulty, getDifficultyName(problem.difficulty, locale) ?? String(problem.difficulty)]
@@ -211,7 +254,7 @@ function renderProblem(problem: Problem, language: Locale): void {
 		['formatO', text.formatO],
 		['hint', text.hint]
 	] as const) {
-		const content = problem.content[key];
+		const content = localizedStatement.content[key];
 		if (content) {
 			const section = make('section');
 			const body = make('div', undefined, 'text');

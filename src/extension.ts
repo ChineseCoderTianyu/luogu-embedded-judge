@@ -6,6 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { normalizeFileNamePattern, problemIdFromRelativePath, renderProblemPath, type ProblemLetter } from './fileStructure';
 import { extractSampleInteractor, hasInteractiveTag, parseLentilleContext, parseTagCatalog, resolveProblemTags, type LuoguTag } from './luoguData';
+import { parseDefaultLanguage, resolveInitialLanguage, resolveProblemLanguages, type ProblemStatement } from './problemLanguage';
 import { readPositiveLimits, sampleTimeoutMs } from './problemLimits';
 import { decodeSourceBuffer } from './sourceEncoding';
 
@@ -13,7 +14,6 @@ type Locale = 'zh-CN' | 'en';
 type Sample = { input: string; output: string };
 type Problem = {
 	pid: string;
-	name: string;
 	difficulty: number;
 	timeLimitMs: number[];
 	memoryLimitKb: number[];
@@ -21,7 +21,9 @@ type Problem = {
 	totalSubmit: number;
 	totalAccepted: number;
 	provider: string;
-	content: Record<string, string>;
+	locales: string[];
+	originalLocale: string;
+	statements: Record<string, ProblemStatement>;
 	samples: Sample[];
 	tags: LuoguTag[];
 	tagMetadataComplete: boolean;
@@ -101,22 +103,28 @@ async function openEmbeddedProblem(extensionUri: vscode.Uri): Promise<void> {
 	);
 	panel.webview.html = getWebviewHtml(panel.webview, extensionUri);
 
-	let locale: Locale = 'zh-CN';
+	let activeLocale = 'zh-CN';
 	let loadedProblem: Problem | undefined;
 	const loadProblem = async (): Promise<void> => {
-		const problem = await fetchProblem(pid, locale);
+		const problem = await fetchProblem(pid);
 		loadedProblem = problem;
-		panel.title = `${problem.pid} ${problem.name}`;
-		await panel.webview.postMessage({ type: 'problem', problem, locale });
+		activeLocale = resolveInitialLanguage(problem.locales, problem.originalLocale, configuredDefaultLanguage());
+		panel.title = `${problem.pid} ${problemStatement(problem, activeLocale).name}`;
+		await panel.webview.postMessage({ type: 'problem', problem, locale: activeLocale });
 	};
 
 	panel.webview.onDidReceiveMessage(async (message: WebviewCommand) => {
 		try {
 			switch (message.type) {
-				case 'setLocale':
-					locale = message.locale === 'en' ? 'en' : 'zh-CN';
-					await loadProblem();
+				case 'setLocale': {
+					const requested = message.locale;
+					if (!loadedProblem || typeof requested !== 'string' || !loadedProblem.locales.includes(requested)) {
+						throw new Error('请求的题面语言不可用。 / Requested statement language is unavailable.');
+					}
+					activeLocale = requested;
+					panel.title = `${loadedProblem.pid} ${problemStatement(loadedProblem, activeLocale).name}`;
 					break;
+				}
 				case 'openBrowser':
 					await openProblemInBrowser(pid);
 					break;
@@ -232,6 +240,17 @@ async function problemIdFromUri(uri: vscode.Uri): Promise<string | undefined> {
 
 function problemUrl(pid: string): string {
 	return `https://www.luogu.com.cn/problem/${encodeURIComponent(pid)}`;
+}
+
+function configuredDefaultLanguage(): Locale {
+	return parseDefaultLanguage(vscode.workspace.getConfiguration('luogu').get<unknown>('defaultLanguage'));
+}
+
+function problemStatement(problem: Problem, locale: string): ProblemStatement {
+	return problem.statements[locale]
+		?? problem.statements[problem.originalLocale]
+		?? Object.values(problem.statements)[0]
+		?? { name: problem.pid, content: {} };
 }
 
 async function getSolution(pid: string): Promise<{ source: string; filePath: string; directory: string; workspaceFolder?: string }> {
@@ -398,7 +417,7 @@ async function findCppFiles(root: vscode.Uri): Promise<vscode.Uri[]> {
 }
 
 async function evaluateSamples(pid: string, selectedSampleIndex?: number): Promise<TestResult[]> {
-	const problem = await fetchProblem(pid, 'zh-CN');
+	const problem = await fetchProblem(pid);
 	if (problem.samples.length === 0) {
 		throw new Error(`${pid} 没有可用的公开样例。`);
 	}
@@ -406,7 +425,7 @@ async function evaluateSamples(pid: string, selectedSampleIndex?: number): Promi
 		throw new Error('请求的样例不存在。');
 	}
 	const solution = await getSolution(pid);
-	const interactorSource = problem.interactive ? extractSampleInteractor(problem.content) : undefined;
+	const interactorSource = problem.interactive ? findSampleInteractor(problem) : undefined;
 	if (problem.interactive && !interactorSource) {
 		throw new Error(`${pid} 已标记为交互题，但题面中未找到“样例交互库源代码”代码块。`);
 	}
@@ -610,9 +629,19 @@ function appendBounded(current: string, next: string): string {
 	return combined.length <= 1_000_000 ? combined : combined.slice(0, 1_000_000);
 }
 
-async function fetchProblem(pid: string, locale: Locale): Promise<Problem> {
-	const url = `${problemUrl(pid)}?lang=${locale}`;
-	const response = await fetch(url, {
+function findSampleInteractor(problem: Problem): string | undefined {
+	for (const locale of new Set([problem.originalLocale, ...problem.locales])) {
+		const statement = problem.statements[locale];
+		const source = statement ? extractSampleInteractor(statement.content) : undefined;
+		if (source) {
+			return source;
+		}
+	}
+	return undefined;
+}
+
+async function fetchProblem(pid: string): Promise<Problem> {
+	const response = await fetch(problemUrl(pid), {
 		headers: { 'User-Agent': 'VSCode Luogu Embedded Judge' },
 		signal: AbortSignal.timeout(20000)
 	});
@@ -664,7 +693,8 @@ function toProblem(
 	}
 	const raw = value.data.problem;
 	const resolvedTags = resolveProblemTags(raw.tags, catalog);
-	const localized = isRecord(raw.content) ? raw.content : isRecord(raw.contenu) ? raw.contenu : {};
+	const original = isRecord(raw.content) ? raw.content : isRecord(raw.contenu) ? raw.contenu : {};
+	const { locales, originalLocale, statements } = resolveProblemLanguages(original, value.data.translations, requestedPid);
 	const limits = isRecord(raw.limits) ? raw.limits : {};
 	const timeLimitMs = readPositiveLimits(limits.time);
 	const memoryLimitKb = readPositiveLimits(limits.memory);
@@ -682,7 +712,6 @@ function toProblem(
 		: typeof raw.score === 'number' ? raw.score : undefined;
 	return {
 		pid: typeof raw.pid === 'string' ? raw.pid : requestedPid,
-		name: typeof raw.name === 'string' ? raw.name : stringField(localized, 'name') || requestedPid,
 		difficulty: typeof raw.difficulty === 'number' ? raw.difficulty : 0,
 		timeLimitMs,
 		memoryLimitKb,
@@ -690,23 +719,15 @@ function toProblem(
 		totalSubmit: typeof raw.totalSubmit === 'number' ? raw.totalSubmit : 0,
 		totalAccepted: typeof raw.totalAccepted === 'number' ? raw.totalAccepted : 0,
 		provider: isRecord(raw.provider) && typeof raw.provider.name === 'string' ? raw.provider.name : '洛谷',
-		content: Object.fromEntries(
-			['background', 'description', 'formatI', 'formatO', 'hint'].flatMap(key => {
-				const text = stringField(localized, key);
-				return text ? [[key, text]] : [];
-			})
-		),
+		locales,
+		originalLocale,
+		statements,
 		samples,
 		tags: resolvedTags.tags,
 		tagMetadataComplete: tagMetadataAvailable && resolvedTags.complete,
 		tagMetadataError,
 		interactive: hasInteractiveTag(raw.tags)
 	};
-}
-
-function stringField(record: Record<string, unknown>, key: string): string {
-	const value = record[key];
-	return typeof value === 'string' ? value : '';
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -764,7 +785,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--vscode-textCode
 <body>
 <header>
 <div class="toolbar">
-<select id="locale" aria-label="题面语言 / Statement language"><option value="zh-CN">简体中文 / Simplified Chinese</option><option value="en">English / 英语</option></select>
+<select id="locale" aria-label="语言 / Language"></select>
 <button id="open">在浏览器打开 / Open in Browser</button><button id="submit">提交（复制代码） / Submit (Copy Code)</button><button id="run">运行样例 / Run Samples</button>
 </div>
 <h1 id="title">正在加载题目… / Loading problem…</h1><div id="meta" class="meta"></div><div id="status" class="status"></div>

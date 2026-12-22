@@ -2,7 +2,7 @@
   "name": "luogu-embedded-judge",
   "displayName": "Luogu Embedded Judge / 洛谷嵌入评测",
   "description": "View Luogu problems and run sample tests in VS Code. / 在 VS Code 中查看洛谷题目并运行样例。",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "preview": false,
   "publisher": "CuberTianyu",
   "license": "SEE LICENSE IN LICENSE",
@@ -130,6 +130,21 @@
           "multipleOf": 0.1,
           "order": 7,
           "description": "样例运行时限 = 此倍率 × 题目官方时限。 / Sample run timeout = this multiplier × the official problem time limit."
+        },
+        "luogu.defaultLanguage": {
+          "type": "string",
+          "enum": [
+            "zh-CN",
+            "en"
+          ],
+          "enumDescriptions": [
+            "默认以简体中文打开题面与扩展界面。 / Open the statement and extension UI in Simplified Chinese by default.",
+            "默认以 English 打开题面与扩展界面；题目没有对应语言时回退到原文。 / Open the statement and extension UI in English by default; falls back to the original when that language is unavailable."
+          ],
+          "default": "zh-CN",
+          "scope": "window",
+          "order": 10,
+          "description": "默认打开语言，仅允许 zh-CN（简体中文）或 en（English）。实际打开题目时，题面语言下拉框会根据题目支持的题面语言显示选项。 / Default opening language; only zh-CN (Simplified Chinese) or en (English) is allowed. When a problem is opened, the statement language dropdown reflects the languages that problem supports."
         }
       }
     }
